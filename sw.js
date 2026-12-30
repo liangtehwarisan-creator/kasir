@@ -1,6 +1,6 @@
 // Menyimpan file aplikasi supaya kasir bisa dibuka tanpa internet. Naikkan VERSI setiap ada perubahan.
-const VERSI = 'kasir-6'
-const FILE = ['./', 'index.html', 'gaya.css', 'manifest.webmanifest', 'js/inti.js', 'js/simpan.js', 'js/kirim.js',
+const VERSI = 'kasir-7'
+const FILE = ['./', 'index.html', 'gaya.css', 'manifest.webmanifest', 'js/alamat.js', 'js/inti.js', 'js/simpan.js', 'js/kirim.js',
   'js/layar.js', 'js/main.js', 'ikon/ikon-192.png', 'ikon/ikon-512.png',
   'foto/BTL-MANIS.webp', 'foto/BTL-MIX.webp', 'foto/BTL-PAHIT.webp', 'foto/BTL-LOHANKO.webp', 'foto/BTL-KCHIJAU.webp',
   'foto/BTL-BARLEY.webp', 'foto/CUP.webp', 'foto/qris.png']

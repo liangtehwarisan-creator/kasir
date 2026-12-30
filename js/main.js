@@ -1,7 +1,8 @@
 import { bukaSimpanan } from './simpan.js'
 import { buatPengirim, mintaKirim, periksaAktivasi } from './kirim.js'
 import { BARANG, tambahItem, kurangiItem, totalKeranjang, kembalian, idShift, tanggalWib, buatCatatan,
-  rupiah, bisaDibatalkan, sekali, cekPin, bacaAktivasi, daftarGerai, geraiDariShift, etalase, jumlahAtauNol, stokKurang, bacaUang } from './inti.js'
+  rupiah, bisaDibatalkan, sekali, cekPin, bacaTautan, daftarGerai, geraiDariShift, etalase, jumlahAtauNol, stokKurang, bacaUang } from './inti.js'
+import { ALAMAT_TERKUNCI } from './alamat.js'
 import { el, tombol, tampil, tulisKabar, pesanPenuh, kotak, langkah, barisBarang, isianUang, pilihAlasan, gambar, papanPin } from './layar.js'
 
 let simpanan, pengirim, master, shift, layarPilih, keranjang = []
@@ -390,7 +391,7 @@ async function gantiAktivasi(baru, lama) {
 async function mulai() {
   simpanan = await bukaSimpanan()
   await simpanan.bersihkan(new Date())
-  const tautan = bacaAktivasi(location.hash, lokal)
+  const tautan = await bacaTautan(location.hash, lokal, ALAMAT_TERKUNCI)
   if (location.hash) history.replaceState(null, '', location.pathname)
   master = await simpanan.ambil('master')
   shift = await simpanan.shiftTerbuka()

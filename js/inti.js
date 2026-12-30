@@ -74,6 +74,31 @@ export function bacaAktivasi(hash, asalLokal = null) {
   }
 }
 
+const kunciDari = async (kunci, untuk) => crypto.subtle.deriveKey(
+  { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('kasir'), iterations: 200000 },
+  await crypto.subtle.importKey('raw', new TextEncoder().encode(kunci), 'PBKDF2', false, ['deriveKey']),
+  { name: 'AES-GCM', length: 256 }, false, [untuk])
+
+/** Mengunci alamat penerima data, supaya boleh ada di file publik. Dipakai alat/kunci-alamat.mjs. */
+export async function kunciAlamat(url, kunci) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const isi = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await kunciDari(kunci, 'encrypt'), new TextEncoder().encode(url))
+  return btoa(String.fromCharCode(...iv, ...new Uint8Array(isi)))
+}
+
+/** Tautan pendek: 10 huruf pembuka alamat, lalu kode HP. Selain itu dibaca sebagai tautan panjang. */
+export async function bacaTautan(hash, asalLokal, terkunci) {
+  const [, kunci, kode] = hash.match(/^#([a-z]{10})([a-z0-9]+)$/) ?? []
+  if (!kunci) return bacaAktivasi(hash, asalLokal)
+  try {
+    const isi = Uint8Array.from(atob(terkunci), h => h.charCodeAt(0))
+    const url = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: isi.slice(0, 12) }, await kunciDari(kunci, 'decrypt'), isi.slice(12))
+    return { url: new TextDecoder().decode(url), kode }
+  } catch {
+    return null
+  }
+}
+
 /** Menyusun produk menjadi kartu etalase: "X (dingin)" dan "X (hangat)" menjadi satu nama X dengan dua pilihan. */
 export function etalase(produk) {
   const kartu = new Map()
