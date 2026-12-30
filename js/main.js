@@ -1,20 +1,22 @@
 import { bukaSimpanan } from './simpan.js'
 import { buatPengirim, mintaKirim, periksaAktivasi } from './kirim.js'
 import { BARANG, tambahItem, kurangiItem, totalKeranjang, kembalian, idShift, tanggalWib, buatCatatan,
-  rupiah, bisaDibatalkan, sekali, cekPin, bacaAktivasi, etalase, jumlahAtauNol, stokKurang, bacaUang } from './inti.js'
+  rupiah, bisaDibatalkan, sekali, cekPin, bacaAktivasi, daftarGerai, geraiDariShift, etalase, jumlahAtauNol, stokKurang, bacaUang } from './inti.js'
 import { el, tombol, tampil, tulisKabar, pesanPenuh, kotak, langkah, barisBarang, isianUang, pilihAlasan, gambar, papanPin } from './layar.js'
 
-let simpanan, pengirim, master, shift, keranjang = []
+let simpanan, pengirim, master, shift, layarPilih, keranjang = []
 
 const lokal = location.hostname === 'localhost' ? location.origin : null
 const namaBarang = id => BARANG.find(b => b.id === id)?.nama ?? id
 const namaProduk = id => master.produk.find(p => p.id === id)?.nama ?? id
 const namaKaryawan = id => master.karyawan.find(k => k.id === id)?.nama ?? id
+const cariGerai = id => daftarGerai(master).find(g => g.id === id) ?? { id, nama: id }
+const geraiShift = () => cariGerai(geraiDariShift(shift.shiftId))
 const jam = waktu => waktu.slice(11, 16)
 const tanggalShift = () => shift.shiftId.match(/\d{4}-\d{2}-\d{2}/)[0]
 
 async function catat(jenis, data, keShift = shift) {
-  const c = buatCatatan({ gerai: master.gerai.id, ...keShift, jenis, data })
+  const c = buatCatatan({ gerai: geraiDariShift(keShift.shiftId), ...keShift, jenis, data })
   await simpanan.tambahCatatan(c)
   const antrean = await simpanan.jumlahAntrean()
   tulisKabar({ antrean, galat: null })
@@ -54,14 +56,31 @@ function layarBuka() {
     return pesanPenuh('Belum ada karyawan', 'Pemilik perlu mengisi lembar Karyawan, lalu HP ini disambungkan ke internet.',
       tombol('Coba lagi', muatUlangMaster, 'utama'))
   }
-  tampil('Siapa yang bertugas?', master.gerai.nama, null, el('div', { kelas: 'isi' },
-    master.karyawan.map(k => tombol(k.nama, () => layarPin(k), 'nama'))))
+  const gerai = daftarGerai(master)
+  if (gerai.length === 1) return layarKaryawan(gerai[0])
+  const isi = el('div', { kelas: 'isi' }, gerai.map(g => tombol(g.nama, () => layarKaryawan(g), 'nama')))
+  layarPilih = isi
+  tampil('Gerai mana?', 'Pilih tempat jualan hari ini', null, isi)
 }
 
-function layarPin(k) {
+function layarKaryawan(g) {
+  const isi = el('div', { kelas: 'isi' }, master.karyawan.map(k => tombol(k.nama, () => layarPin(g, k), 'nama')))
+  layarPilih = isi
+  tampil('Siapa bertugas?', g.nama, daftarGerai(master).length > 1 ? tombol('Kembali', layarBuka) : null, isi)
+}
+
+/** Data baru dari pemilik langsung terlihat, selama karyawan masih di layar pilihan. */
+async function terimaMaster(baru) {
+  const beda = JSON.stringify(baru) !== JSON.stringify(master)
+  master = baru
+  await simpanan.simpan('master', baru)
+  if (beda && layarPilih?.isConnected) layarBuka()
+}
+
+function layarPin(g, k) {
   const pesan = el('p', { kelas: 'pesan tengahkan', role: 'alert' }, 'Masukkan PIN')
   const masuk = aman(async () => {
-    if (await cekPin(pin.input.value, k)) return layarStokAwal(k)
+    if (await cekPin(pin.input.value, k)) return layarStokAwal(g, k)
     pesan.textContent = pin.input.value.length < 4 ? 'PIN terdiri dari 4 sampai 6 angka.' : `PIN salah untuk ${k.nama}. Coba lagi.`
     pin.input.value = ''
     pin.input.focus()
@@ -70,19 +89,19 @@ function layarPin(k) {
   // PIN yang benar langsung masuk tanpa menekan tombol lagi.
   const pin = papanPin(masuk, async () => {
     const isi = pin.input.value
-    if (isi.length >= 4 && await cekPin(isi, k) && pin.input.isConnected && pin.input.value === isi) layarStokAwal(k)
+    if (isi.length >= 4 && await cekPin(isi, k) && pin.input.isConnected && pin.input.value === isi) layarStokAwal(g, k)
   })
-  tampil(k.nama, master.gerai.nama, tombol('Kembali', layarBuka),
+  tampil(k.nama, g.nama, tombol('Kembali', () => layarKaryawan(g)),
     el('div', { kelas: 'isi' }, pesan, pin.wadah), el('div', { kelas: 'kaki' }, tombol('Masuk', masuk, 'utama')))
   pin.input.focus()
 }
 
 /** Layar hitung stok dan uang, dipakai saat buka dan tutup. */
-function layarHitung({ judul, orang, kembali, labelUang, uangAwal, tombolSimpan, catatanAkhir, simpan }) {
+function layarHitung({ judul, gerai, kembali, labelUang, uangAwal, tombolSimpan, catatanAkhir, simpan }) {
   const stok = BARANG.map(barisBarang)
   const uang = isianUang(labelUang, uangAwal)
   const pesan = el('p', { kelas: 'pesan', role: 'alert' })
-  tampil(judul, orang, kembali,
+  tampil(judul, gerai, kembali,
     el('div', { kelas: 'isi rapat' }, uang.wadah, stok.map(s => s.wadah)),
     el('div', { kelas: 'kaki' }, pesan, tombol('Lanjut', () => {
       const nilaiUang = bacaAngka([uang], bacaUang)
@@ -91,6 +110,7 @@ function layarHitung({ judul, orang, kembali, labelUang, uangAwal, tombolSimpan,
       if (!jumlah) { pesan.textContent = 'Kotak merah harus angka.'; return }
       pesan.textContent = ''
       const tutup = kotak(el('h2', {}, 'Sudah benar?'),
+        el('p', { kelas: 'besar' }, gerai),
         el('div', { kelas: 'nota' },
           el('div', { kelas: 'baris' }, el('span', {}, labelUang), el('b', {}, rupiah(nilaiUang[0]))),
           BARANG.map((b, i) => el('div', { kelas: 'baris' + (jumlah[i] ? '' : ' nol') }, el('span', {}, b.nama), el('b', {}, String(jumlah[i]))))),
@@ -105,14 +125,14 @@ function layarHitung({ judul, orang, kembali, labelUang, uangAwal, tombolSimpan,
     }, 'utama')))
 }
 
-const layarStokAwal = k => layarHitung({
-  judul: 'Hitung sebelum jualan', orang: k.nama, kembali: tombol('Batal', layarBuka),
-  labelUang: 'Uang kembalian awal', uangAwal: String(master.gerai.modal ?? 150000), tombolSimpan: 'Mulai jualan',
+const layarStokAwal = (g, k) => layarHitung({
+  judul: 'Hitung sebelum jualan', gerai: g.nama, kembali: tombol('Kembali', () => layarKaryawan(g)),
+  labelUang: 'Uang kembalian awal', uangAwal: String(g.modal ?? 150000), tombolSimpan: 'Mulai jualan',
   async simpan(stok, modal) {
     const kini = new Date()
     // Jam buka menjadi nomor urut, jadi tetap unik walau data HP pernah dihapus.
     const jamBuka = new Date(kini.getTime() + 7 * 3600000).toISOString().slice(11, 16).replace(':', '')
-    const baru = { shiftId: idShift(master.gerai.id, kini, jamBuka), karyawan: k.id }
+    const baru = { shiftId: idShift(g.id, kini, jamBuka), karyawan: k.id }
     await catat('buka', { stok, modal }, baru)
     shift = baru
   }
@@ -138,7 +158,7 @@ function layarJual() {
       : [el('span', {}, 'Tekan + pada minuman yang dibeli')])
     for (const b of bayar) b.disabled = !n
   }
-  tampil(master.gerai.nama, namaKaryawan(shift.karyawan), tombol('MENU', layarMenu),
+  tampil(geraiShift().nama, namaKaryawan(shift.karyawan), tombol('MENU', layarMenu),
     el('div', { kelas: 'etalase' }, etalase(master.produk).map(k => el('div', { kelas: 'kartu' },
       k.foto ? el('img', { src: `foto/${k.foto}.webp`, alt: '', width: 64, height: 64 }) : null,
       el('div', { kelas: 'keterangan' }, el('b', {}, k.nama), el('small', {}, rupiah(k.pilihan[0].harga))),
@@ -314,7 +334,7 @@ function tanyaBatal(c) {
 // ---------- Tutup gerai ----------
 
 const layarTutup = () => layarHitung({
-  judul: 'Hitung untuk tutup', orang: namaKaryawan(shift.karyawan), kembali: tombol('Kembali', layarJual),
+  judul: 'Hitung untuk tutup', gerai: geraiShift().nama, kembali: tombol('Kembali', layarJual),
   labelUang: 'Semua uang di laci', tombolSimpan: 'Tutup kasir', catatanAkhir: 'Setelah ditutup, tidak bisa diubah.',
   async simpan(stok, tunai) {
     await catat('tutup', { stok, tunai })
@@ -350,13 +370,14 @@ const tanya = (judul, teks, ya, tidak) => new Promise(jawab => pesanPenuh(judul,
 /** Mengembalikan true bila tautan baru dipakai. */
 async function gantiAktivasi(baru, lama) {
   if (lama && lama.url === baru.url && lama.kode === baru.kode) return false
-  if (lama && master && !await tanya('Ganti aktivasi?', `HP ini sudah aktif untuk ${master.gerai.nama}. Lanjutkan hanya kalau diminta pemilik.`, 'Ganti', 'Tidak jadi')) return false
+  if (lama && master && !await tanya('Ganti aktivasi?', 'HP ini sudah aktif. Lanjutkan hanya kalau diminta pemilik.', 'Ganti', 'Tidak jadi')) return false
+  const dipakai = [...new Set((await simpanan.belumTerkirim(1e6)).map(c => c.gerai).concat(shift ? geraiDariShift(shift.shiftId) : []))]
   const alasan = await periksaAktivasi({
-    lama, master, shift, antrean: await simpanan.jumlahAntrean(), coba: () => mintaKirim({ ...baru, catatan: [] })
+    lama, master, dipakai, coba: () => mintaKirim({ ...baru, catatan: [] })
   })
   if (alasan) {
     await tanya('Aktivasi belum diganti', {
-      GERAI_LAIN: `HP ini masih menyimpan data ${master.gerai.nama}. Tutup shift dan tunggu sampai semua terkirim, lalu buka tautannya lagi.`,
+      GERAI_LAIN: `HP ini masih menyimpan data ${dipakai.map(id => cariGerai(id).nama).join(', ')}. Tutup shift dan tunggu sampai semua terkirim, lalu buka tautannya lagi.`,
       JARINGAN: 'Perlu internet untuk mengganti aktivasi. Sambungkan, lalu buka tautannya lagi.'
     }[alasan] ?? 'Tautan ini sudah tidak berlaku. Minta tautan baru ke pemilik.', 'Mengerti')
     return false
@@ -379,7 +400,7 @@ async function mulai() {
   if (!aktif) return pesanPenuh('Kasir Liang Teh', 'HP ini belum diaktifkan. Hubungi pemilik.')
   pengirim = buatPengirim({
     simpanan, ...aktif, saatStatus: tulisKabar,
-    saatMaster: async m => { master = m; await simpanan.simpan('master', m) }
+    geraiKini: () => shift ? geraiDariShift(shift.shiftId) : null, saatMaster: terimaMaster
   })
   tulisKabar({ antrean: await simpanan.jumlahAntrean(), galat: null })
   if (baru || !master) {

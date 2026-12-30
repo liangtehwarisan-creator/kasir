@@ -43,6 +43,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .kepala button { background: none; border: 0; border-radius: 0; }
 .kepala button:active { background: var(--utama); }
 .kepala { flex-wrap: wrap; }
+.kepala > :last-child:not(button) { margin-right: var(--jarak-3); }
 .kabar { flex: none; font-size: 13px; line-height: 1.2; padding: var(--jarak-1) var(--jarak-2); border-radius: var(--sudut-l); background: var(--berhasil-latar); color: var(--berhasil); }
 .kabar.tunggu { background: var(--tunggu-latar); color: var(--teks); }
 .kabar.galat { order: 9; flex-basis: 100%; border-radius: 0; margin-left: calc(-1 * var(--jarak-3)); padding: var(--jarak-2) var(--jarak-3); background: var(--galat); color: var(--teks-balik); }

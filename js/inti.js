@@ -24,6 +24,11 @@ export const tanggalWib = waktu => waktuWib(waktu).slice(0, 10)
 
 export const idShift = (gerai, waktu, urutan) => `${gerai}-${tanggalWib(waktu)}-${urutan}`
 
+export const geraiDariShift = shiftId => shiftId.match(/^(.+)-\d{4}-\d{2}-\d{2}-\d+$/)[1]
+
+/** Data yang tersimpan sebelum ada pilihan gerai hanya memuat satu gerai. */
+export const daftarGerai = master => master.daftarGerai ?? [master.gerai]
+
 export function buatCatatan({ gerai, shiftId, karyawan, jenis, data }, waktu = new Date()) {
   return { id: crypto.randomUUID(), gerai, shiftId, karyawan, jenis, waktu: waktuWib(waktu), data }
 }
